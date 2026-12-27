@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="/assets/css/main.css">
+<title>راوي</title>
+<meta name="claude:search" content="استوديو راوي: شخصية كرتونية متحركة تحچي من سكربت أو ملف صوتي داخل أربعة استوديوهات متحركة، مع تسجيل فيديو أفقي وعمودي ووضع بث بملء الشاشة.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@400;700&display=swap">
+<link rel="stylesheet" href="/assets/css/studio.css">
+<main dir="rtl">
+  <h1>راوي</h1>
+  <div id="stage"><canvas id="view" aria-label="راوي في الاستوديو. ثلاث ضغطات تفتح الإعدادات وقت البث"></canvas></div>
+  <p id="hint">اضغط ثلاث مرات للإعدادات</p>
+  <div id="panel">
+    <button id="exit" class="stop">الخروج من البث</button>
+    <p id="status" role="status">جاري التحميل…</p>
+    <div class="row"><button id="live" class="main">بث بملء الشاشة</button><button id="recYT">سجّل فيديو يوتيوب</button><button id="recTT">سجّل فيديو تيك توك</button><button id="recStop" class="stop" hidden>أوقف التسجيل</button><button id="save" class="main" hidden>احفظ الفيديو</button></div>
+    <h2>الاستوديو</h2><div class="row" id="studios"></div>
+    <div class="row" id="frames"></div>
+    <h2>طريقة الكلام</h2>
+    <div class="row" id="tabs"><button data-tab="t-script">سكربت</button><button data-tab="t-audio">مقطع صوتي</button><button data-tab="t-yt">فيديو يوتيوب</button></div>
+    <div class="pane" id="t-script">
+      <textarea id="script" rows="4" aria-label="السكربت">تخيّل أنك تمشي في غابة مظلمة... وهنا حدث شيء لم يكن متوقعاً! هل تعرف ماذا رأيت؟</textarea>
+      <label><input type="checkbox" id="voice" checked> صوت الجهاز (إذا بيه صوت عربي). ما ينحفظ بالتسجيل.</label>
+      <div class="row"><button id="speak" class="main">احچِ السكربت</button></div>
+      <h2>صوت ElevenLabs</h2>
+      <input id="elKey" type="password" placeholder="API Key" style="width:100%;box-sizing:border-box;margin:4px 0;padding:8px">
+      <input id="elVoice" placeholder="Voice ID" style="width:100%;box-sizing:border-box;margin:4px 0;padding:8px">
+      <div class="row"><button id="elGo" class="main">ولّد الصوت واحچِ</button></div>
+    </div>
+    <div class="pane" id="t-audio" hidden>
+      <label class="file">اختر مقطع صوتي أو فيديو<input id="file" type="file" accept="audio/*,video/*"></label>
+      <p class="note">راوي يحچي المقطع، وصوته ينحفظ ويا التسجيل.</p>
+    </div>
+    <div class="pane" id="t-yt" hidden>
+      <input id="ytUrl" placeholder="رابط فيديو يوتيوب" style="width:100%;box-sizing:border-box;padding:8px">
+      <div class="row"><button id="ytGo" class="main">شغّل ويا راوي</button></div>
+      <div id="ytBox"></div>
+      <p class="note">حركة الشفاه مع الرابط تقريبية، وما تدخل بالتسجيل. للمزامنة الدقيقة اختار ملف الفيديو.</p>
+      <label class="file">اختر ملف الفيديو<input id="file2" type="file" accept="video/*,audio/*"></label>
+    </div>
+    <label><input type="checkbox" id="musicOn" checked> موسيقى الخلفية</label>
+    <label>مستوى الموسيقى <input type="range" id="musicVol" min="2" max="40" value="12"></label>
+    <label><input type="checkbox" id="hd"> دقة 1080 (أبطأ)</label>
+    <div class="row"><button id="play">تشغيل</button><button id="pause">توقف مؤقت</button><button id="halt" class="stop">إيقاف</button></div><div class="row"><button id="autoBtn">إيقاف التفاعل التلقائي</button></div>
+    <h2>التعابير</h2><div class="row" id="emotions"></div>
+    <h2>الحركات</h2><div class="row" id="gestures"></div>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.5/build/mp4-muxer.js"></script>
+<script src="/assets/js/studios-data.js"></script>
+<script src="/assets/js/studio-streamer.js"></script>
+<script src="/assets/js/arabic-visemes.js"></script>
+<script src="/assets/js/character.js"></script>
+<script src="/assets/js/animation-engine.js"></script>
+<script src="/assets/js/scene-effects.js"></script>
+<script src="/assets/js/app.js"></script>
