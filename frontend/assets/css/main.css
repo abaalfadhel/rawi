@@ -1,0 +1,2 @@
+body{margin:0}.remote #panel,.remote #exit,.remote #hint{display:none!important}
+#panel input:not([type]),#panel input[type=text],#panel select,#dName,#dMsg,#dReply{font:inherit;padding:8px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px}
