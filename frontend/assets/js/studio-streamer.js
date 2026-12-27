@@ -1,0 +1,1 @@
+window.STUDIOS.streamer={"name": "ستريمر", "cx": 640, "desk": 600, "s": 108, "light": [14214911, 0.7, 11135999, 0.4], "tint": 15922687, "front": [], "glows": [], "bulbs": [], "img": "/assets/media/studio-1.jpg"}
