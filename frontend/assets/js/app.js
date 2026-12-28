@@ -356,6 +356,7 @@
   // ===== البث بملء الشاشة =====
   let taps = [], wake = null;
   function setLive(on) {
+    document.documentElement.classList.toggle('live', on);
     document.body.classList.toggle('live', on); document.body.classList.remove('menu');
     if (on) {
       const r = document.documentElement.requestFullscreen; if (r) r.call(document.documentElement).catch(() => {});

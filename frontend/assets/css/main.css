@@ -1,4 +1,4 @@
-html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;touch-action:manipulation}
+html,body{margin:0;width:100%;-webkit-text-size-adjust:100%}
 .remote #panel,.remote #exit,.remote #hint{display:none!important}
 .remote #stage{position:fixed;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;background:#05070c}
 .remote #view{width:100%;height:100%}
