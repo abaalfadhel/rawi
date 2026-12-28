@@ -1,12 +1,19 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="/assets/css/main.css">
 <title>راوي</title>
 <meta name="claude:search" content="استوديو راوي: شخصية كرتونية متحركة تحچي من سكربت أو ملف صوتي داخل أربعة استوديوهات متحركة، مع تسجيل فيديو أفقي وعمودي ووضع بث بملء الشاشة.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@400;700&display=swap">
 <link rel="stylesheet" href="/assets/css/studio.css">
 <main dir="rtl">
+  <div id="liveActivate" hidden>
+    <button id="liveActivateButton" type="button">تفعيل شاشة العرض والصوت</button>
+    <p id="liveActivateStatus" role="status"></p>
+  </div>
+  <div id="ytDisplay" aria-label="مشغل يوتيوب" hidden></div>
   <h1>راوي</h1>
   <div id="stage"><canvas id="view" aria-label="راوي في الاستوديو. ثلاث ضغطات تفتح الإعدادات وقت البث"></canvas></div>
   <p id="hint">اضغط ثلاث مرات للإعدادات</p>

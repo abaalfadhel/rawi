@@ -1,2 +1,12 @@
-body{margin:0}.remote #panel,.remote #exit,.remote #hint{display:none!important}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;touch-action:manipulation}
+.remote #panel,.remote #exit,.remote #hint{display:none!important}
+.remote #stage{position:fixed;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;background:#05070c}
+.remote #view{width:100%;height:100%}
+#liveActivate{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#10151f;color:#d6b36a}
+#liveActivate[hidden]{display:none}
+#liveActivateButton{min-height:64px;max-width:min(440px,calc(100vw - 32px));border:1px solid #d6b36a;border-radius:16px;padding:14px 24px;font:700 22px Tajawal,system-ui;background:#d6b36a;color:#10151f}
+#liveActivateStatus{margin:0;color:#f4f6fa;font:400 16px Tajawal,system-ui;text-align:center}
+#ytDisplay{position:fixed;z-index:20;left:0;right:0;top:env(safe-area-inset-top);height:min(56vh,56vw);background:#000}
+#ytDisplay[hidden]{display:none}
+#ytDisplay iframe{width:100%!important;height:100%!important;border:0}
 #panel input:not([type]),#panel input[type=text],#panel select,#dName,#dMsg,#dReply{font:inherit;padding:8px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px}

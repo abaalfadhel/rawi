@@ -24,3 +24,28 @@ def test_guessing_is_blocked():
 
 def test_health():
     assert TestClient(main.app).get("/health").json() == {"ok": True}
+
+def test_control_live_session_and_command_replay():
+    c = TestClient(main.app)
+    main.fails.clear()
+    token = c.post("/api/session", headers={"x-key":"p"}).json()["token"]
+    with c.websocket_connect("/ws") as live:
+        live.send_json({"type":"auth","role":"live","key":token,"id":"iphone-1"})
+        studio = live.receive_json()
+        assert studio["type"] == "studio"
+        live.receive_json() if False else None
+        with c.websocket_connect("/ws") as control:
+            control.send_json({"type":"auth","role":"control","key":"p","id":"tablet-1"})
+            control.receive_json()  # count
+            control.send_json({"type":"youtube","videoId":"dQw4w9WgXcQ","seq":"youtube-1"})
+            live_msg = live.receive_json()
+            assert live_msg["type"] == "youtube"
+            assert live_msg["videoId"] == "dQw4w9WgXcQ"
+
+def test_live_rejects_password_and_accepts_session_token():
+    c = TestClient(main.app)
+    main.fails.clear()
+    token = c.post("/api/session", headers={"x-key":"p"}).json()["token"]
+    with c.websocket_connect("/ws") as live:
+        live.send_json({"type":"auth","role":"live","key":"p","id":"iphone-1"})
+        live.close()

@@ -12,12 +12,13 @@ DATA = Path(os.getenv("DATA_DIR") or ROOT / "data"); DATA.mkdir(parents=True, ex
 EXT, LIMIT = {".mp3", ".mp4", ".m4a", ".wav", ".ogg", ".webm"}, 200 * 1024 * 1024
 app = FastAPI()
 app.mount("/assets", StaticFiles(directory=ROOT / "frontend" / "assets"), name="assets")
-peers, ids, state = {}, {}, {"studio": "stories"}
+peers, ids, state = {}, {}, {"studio": "stories", "latest": {}, "order": []}
 
 def ok(key): return hmac.compare_digest((key or "").encode(), PASSWORD.encode())
 SF = DATA / "session.txt"
 session = {"token": SF.read_text() if SF.exists() else None}
 def member(key): return ok(key) or bool(session["token"]) and hmac.compare_digest((key or "").encode(), session["token"].encode())
+def live_member(key): return bool(session["token"]) and hmac.compare_digest((key or "").encode(), session["token"].encode())
 def ticket(): return hmac.new(PASSWORD.encode(), f"media:{session['token']}".encode(), "sha256").hexdigest()
 fails = {}
 def client(c): return c.headers.get("x-forwarded-for", c.client.host if c.client else "").split(",")[-1].strip()
@@ -53,6 +54,8 @@ async def new_session(r: Request):
     guard(r)
     session["token"] = f"{secrets.token_hex(3)}-{secrets.token_hex(4)}"
     SF.write_text(session["token"])
+    state["latest"] = {}
+    state["order"] = []
     for ws, role in list(peers.items()):
         if role == "live":
             peers.pop(ws, None); ids.pop(ws, None); await ws.close(1008)
@@ -118,19 +121,38 @@ async def socket(ws: WebSocket):
         role, key, dev = hello["role"], str(hello["key"]), str(hello["id"])
     except Exception:
         return await ws.close(1008)
-    if role not in ("live", "control") or not allowed(client(ws), key, member if role == "live" else ok): return await ws.close(1008)
+    check = live_member if role == "live" else ok
+    if role not in ("live", "control") or not allowed(client(ws), key, check): return await ws.close(1008)
+    # One current connection per role is intentional: a reconnect replaces the old
+    # socket instead of creating duplicate audio/video playback.
     for old, r in list(peers.items()):
-        if r != role: continue
-        if ids.get(old) != dev: return await ws.close(4001)
-        peers.pop(old, None); ids.pop(old, None)
+        if r == role:
+            peers.pop(old, None); ids.pop(old, None)
+            await old.close(4001)
     peers[ws] = role; ids[ws] = dev
-    if role == "live": await ws.send_json({"type": "studio", "v": state["studio"]})
+    if role == "live":
+        await ws.send_json({"type": "studio", "v": state["studio"], "seq": "snapshot"})
+        for replay_type in state["order"]:
+            m = state["latest"].get(replay_type)
+            if m: await ws.send_json(m)
     await count()
     try:
         while True:
             msg = await ws.receive_json()
             if msg.get("type") == "ping": continue
-            if msg.get("type") == "studio": state["studio"] = msg["v"]
+            if role == "control":
+                msg["seq"] = msg.get("seq") or secrets.token_hex(8)
+                if msg.get("type") == "stop":
+                    for replay_key in ("media", "youtube", "ttsText", "speak", "queue"):
+                        state["latest"].pop(replay_key, None)
+                        if replay_key in state["order"]: state["order"].remove(replay_key)
+                stateful = {"studio", "cue", "donate", "queue",
+                            "cam", "music", "auto", "media", "youtube", "speak", "ttsText", "mode"}
+                if msg.get("type") in stateful:
+                    state["latest"][msg["type"]] = msg
+                    if msg["type"] in state["order"]: state["order"].remove(msg["type"])
+                    state["order"].append(msg["type"])
+                if msg.get("type") == "studio": state["studio"] = msg["v"]
             await send("live" if role == "control" else "control", msg)
     except WebSocketDisconnect: pass
     finally:

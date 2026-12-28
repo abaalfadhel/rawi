@@ -5,6 +5,7 @@
   const stage = $('stage'), canvas = $('view'), g = canvas.getContext('2d');
   const rawi = new RAWIAnimationController();
   let key, studio, img, colors, mode = '16/9', rec = null;
+  let pickedRemoteUrl = null;
   const images = {}, tiny = document.createElement('canvas'); tiny.width = 48; tiny.height = 27;
 
   function setStudio(k) {
@@ -120,9 +121,33 @@
   });
   document.querySelector('#tabs button').click();
   $('speak').onclick = () => speakScript(false);
-  $('play').onclick = () => start(false);
-  $('halt').onclick = () => stop('توقف');
+  $('play').onclick = () => {
+    if (location.pathname.includes('control') && window.rawiSend) {
+      const text=$('script').value.trim();
+      if (tab === 't-yt' && $('ytUrl').value) {
+        const m=$('ytUrl').value.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);
+        if (m) window.rawiSend({type:'youtube',videoId:m[1]});
+      } else if (tab === 't-script' && text) {
+        window.rawiSend({type:'ttsText',text});
+      } else if (tab === 't-audio' && pickedRemoteUrl) {
+        window.rawiSend({type:'media',url:pickedRemoteUrl});
+      }
+      say('أُرسل أمر التشغيل لشاشة العرض');
+      return;
+    }
+    start(false);
+  };
+  $('halt').onclick = () => {
+    if (location.pathname.includes('control') && window.rawiSend) window.rawiSend({type:'stop'});
+    else stop('توقف');
+  };
   $('pause').onclick = () => {
+    if (location.pathname.includes('control') && window.rawiSend) {
+      window.controlPaused = !window.controlPaused;
+      window.rawiSend({type:window.controlPaused?'pause':'resume'});
+      $('pause').textContent = window.controlPaused?'استمرار':'توقف مؤقت';
+      return;
+    }
     if (!play) return;
     paused = !paused; const mr = rec && rec.recorder; if (mr && mr.pause) { if (paused && mr.state === 'recording') mr.pause(); else if (!paused && mr.state === 'paused') mr.resume(); } $('pause').textContent = paused ? 'استمرار' : 'توقف مؤقت';
     if (play.kind === 'audio') paused ? media.pause() : media.play();
@@ -221,12 +246,10 @@
 
 
   // ===== ElevenLabs =====
-  try { $('elKey').value = localStorage.getItem('elKey')||''; $('elVoice').value = localStorage.getItem('elVoice')||''; } catch(e){}
   let lastFile = null;
   $('elGo').onclick = async () => {
     const text=$('script').value.trim(), k=$('elKey').value.trim(), v=$('elVoice').value.trim();
     if (!text||!k||!v) return say('لازم سكربت ومفتاح و Voice ID');
-    try { localStorage.setItem('elKey',k); localStorage.setItem('elVoice',v); } catch(e){}
     stop(); say('ديولّد الصوت…'); audio().resume();
     try {
       const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(v)}/with-timestamps`, {method:'POST', headers:{'xi-api-key':k,'Content-Type':'application/json'}, body:JSON.stringify({text, model_id:'eleven_multilingual_v2'})});
@@ -243,10 +266,19 @@
   $('ytGo').onclick = () => {
     const m = $('ytUrl').value.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);
     if (!m) return say('الرابط مو صحيح');
-    stop(); const f=document.createElement('iframe'); f.style.cssText='width:100%;aspect-ratio:16/9;border:0'; f.allow='autoplay; encrypted-media';
-    f.src=`https://www.youtube.com/embed/${m[1]}?enablejsapi=1&autoplay=1&playsinline=1`;
-    f.onload=()=>{ const post = o => f.contentWindow.postMessage(JSON.stringify(o),'*'); post({event:'listening',id:1}); post({event:'command',func:'addEventListener',args:['onError'],id:1}); };
-    $('ytBox').replaceChildren(f); say('شغّل الفيديو وراوي يبدي وياه');
+    if (location.pathname.includes('control') && window.rawiSend) {
+      window.rawiSend({type:'youtube', videoId:m[1]});
+      say('تم إرسال رابط يوتيوب لشاشة العرض');
+      return;
+    }
+    stop();
+    const f=document.createElement('iframe');
+    f.style.cssText='width:100%;aspect-ratio:16/9;border:0';
+    f.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';
+    f.allowFullscreen=true;
+    f.src=`https://www.youtube.com/embed/${m[1]}?enablejsapi=1&autoplay=1&playsinline=1&origin=${encodeURIComponent(location.origin)}`;
+    $('ytBox').replaceChildren(f);
+    say('شغّل الفيديو وراوي يبدي وياه');
   };
   addEventListener('message', e => {
     if (!/youtube\.com$/.test(e.origin)) return;
@@ -354,6 +386,7 @@
   function setFrame(v) {
     mode = v; stage.style.aspectRatio = v;
     stage.style.width = v === '9/16' ? 'min(100%, 38vh)' : v === '1/1' ? 'min(100%, 60vh)' : '100%';
+    if (location.pathname.includes('control') && window.rawiSend) window.rawiSend({type:'mode',v});
   }
   chips('frames', [['16/9','أفقي 16:9'],['9/16','عمودي 9:16'],['1/1','مربع']], setFrame);
   chips('studios', Object.entries(STUDIOS).map(([k,v]) => [k,v.name]), setStudio);
@@ -472,47 +505,227 @@
   const role = location.pathname.replace(/\//g,'');
   if (role === 'live' || role === 'control') {
     let key = '';
-    if (!key) key = (prompt(role === 'live' ? 'رمز الجلسة (أو كلمة السر)' : 'كلمة السر') || '').trim();
+    if (role === 'live') {
+      key = new URLSearchParams(location.search).get('session') || '';
+    } else {
+      key = (prompt('كلمة السر') || '').trim();
+    }
     const H = {'x-key': key}; let ws, lastCue = null, picked = null;
-    const send = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
+    let devId;
+    try { devId = sessionStorage.getItem('rawi-device-id'); } catch(e) {}
+    if (!devId) { devId = `${role}-${crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)}`; try { sessionStorage.setItem('rawi-device-id',devId); } catch(e) {} }
+    let commandSeq = 0;
+    let lastSeenSeq = '';
+    let wsConnected = false;
+    let reconnectTimer = null;
+    const send = m => {
+      if (!ws || ws.readyState !== 1) return false;
+      m = {...m, seq:m.seq || `${devId}:${++commandSeq}`};
+      ws.send(JSON.stringify(m));
+      return true;
+    };
     const api = async (u, o={}) => { const r = await fetch(u, {...o, headers:{...H, ...o.headers}}); if (!r.ok) throw new Error(r.status); return r.json(); };
     const load = url => { stop(); media.src = url; fileReady = true; };
     window.rawiSend = send; window.rawiKey = key;
-    const devId = Math.random().toString(36).slice(2);
     const login = () => fetch('/api/login', {method:'POST', headers:H});
     if (role === 'control') {
       const b = document.createElement('button'); b.textContent = 'إنشاء جلسة عرض';
-      b.onclick = async () => { try { const s = await api('/api/session', {method:'POST'}); await login(); alert('رمز الجلسة: ' + s.token); } catch(e) { say('تعذر إنشاء الجلسة'); } };
+      b.onclick = async () => {
+        try {
+          const s = await api('/api/session', {method:'POST'});
+          await login();
+          const liveUrl = `${location.origin}/live?session=${encodeURIComponent(s.token)}`;
+          if (navigator.clipboard) await navigator.clipboard.writeText(liveUrl).catch(() => {});
+          prompt('تم نسخ رابط العرض. افتحه على iPhone:', liveUrl);
+        } catch(e) { say('تعذر إنشاء الجلسة'); }
+      };
       $('autoBtn').parentNode.append(b);
     }
+    let youtubePlayer = null, youtubeReady = false, youtubeLoadSeq = 0, pendingYouTubeId = null, pendingYouTubeGeneration = 0;
+    let latestMediaSeq = '';
+    let actionGeneration = 0;
+    function loadYoutubeApi() {
+      if (window.YT && window.YT.Player) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        window.onYouTubeIframeAPIReady = () => resolve();
+        const s = document.createElement('script');
+        s.src = 'https://www.youtube.com/iframe_api';
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    }
+    async function setYouTube(videoId, seq) {
+      if (!videoId) return;
+      const generation = ++actionGeneration;
+      await loadYoutubeApi();
+      if (generation !== actionGeneration) return;
+      const box = $('ytDisplay');
+      box.hidden = false;
+      stop('', true);
+      youtubeLoadSeq = seq || `${Date.now()}`;
+      pendingYouTubeId = videoId;
+      pendingYouTubeGeneration = generation;
+      if (!youtubePlayer) {
+        youtubePlayer = new YT.Player('ytDisplay', {
+          width: '100%', height: '100%', videoId,
+          playerVars: {playsinline:1, enablejsapi:1, origin:location.origin, autoplay:1, mute:1, rel:0, modestbranding:1, controls:1},
+          events: {
+            onReady: e => {
+              if (pendingYouTubeGeneration !== actionGeneration) return;
+              youtubeReady = true;
+              if (pendingYouTubeId && e.target.getVideoData().video_id !== pendingYouTubeId) e.target.loadVideoById(pendingYouTubeId);
+              e.target.unMute();
+              e.target.playVideo();
+              e.target.getIframe().allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+              e.target.getIframe().setAttribute('playsinline','1');
+              send({type:'status',v:'اليوتيوب شغّال'});
+            },
+            onStateChange: e => {
+              if (e.data === YT.PlayerState.PLAYING) send({type:'status',v:'الفيديو شغّال'});
+              if (e.data === YT.PlayerState.PAUSED) send({type:'status',v:'الفيديو متوقف مؤقتاً'});
+              if (e.data === YT.PlayerState.ENDED) send({type:'status',v:'خلص الفيديو'});
+            },
+            onError: e => send({type:'status',v:'خطأ يوتيوب: ' + e.data})
+          }
+        });
+      } else if (youtubeReady) {
+        if (generation === actionGeneration) youtubePlayer.loadVideoById({videoId});
+      }
+    }
+    function stopYouTube(invalidate=true) {
+      if (invalidate) actionGeneration++;
+      if (youtubePlayer && youtubeReady) {
+        try { youtubePlayer.stopVideo(); } catch(e) {}
+      }
+      youtubeLoadSeq = 0;
+      pendingYouTubeId = null;
+      $('ytDisplay').hidden = true;
+    }
+    async function playRemoteMedia(url, seq) {
+      const generation = ++actionGeneration;
+      latestMediaSeq = seq || `${Date.now()}`;
+      stopYouTube(false);
+      if (!url) return false;
+      stop('', true);
+      try {
+        await audio().resume();
+        if (generation !== actionGeneration) return false;
+        const r = await fetch(url, {credentials:'include', cache:'no-store'});
+        if (!r.ok) throw new Error('media');
+        const blob = await r.blob();
+        if (generation !== actionGeneration || latestMediaSeq !== (seq || latestMediaSeq)) return false;
+        if (media.src && media.src.startsWith('blob:')) URL.revokeObjectURL(media.src);
+        media.src = URL.createObjectURL(blob);
+        media.preload = 'auto';
+        media.playsInline = true;
+        fileReady = true;
+        media.load();
+        await media.play();
+        play = {kind:'audio', quiet:1, n:0, cueAt:0, time:0};
+        send({type:'status',v:'الصوت والمقطع شغالان'});
+        return true;
+      } catch(e) {
+        send({type:'status',v:'تعذر تشغيل المقطع على iPhone'});
+        return false;
+      }
+    }
+    function speakRemoteText(text) {
+      const generation = ++actionGeneration;
+      stopYouTube(false);
+      if (generation !== actionGeneration) return;
+      stop('', true);
+      const t = String(text || '').trim();
+      if (!t || !window.speechSynthesis) {
+        send({type:'status',v:'تعذر تشغيل النص'});
+        return;
+      }
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = 'ar-SA';
+      const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('ar'));
+      if (voice) u.voice = voice;
+      play = {kind:'tts', line:timeline(t), time:0};
+      u.onend = () => { if (play && play.kind === 'tts') stop('خلص السكربت'); };
+      u.onerror = () => { if (play && play.kind === 'tts') stop('تعذر تشغيل النص'); };
+      speechSynthesis.cancel();
+      speechSynthesis.speak(u);
+      send({type:'status',v:'راوي يتحدث'});
+    }
     function connect() {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       ws = new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws`);
-      ws.onclose = e => { if (e.code === 4001) say('يوجد جهاز آخر متصل بنفس الدور'); else if (e.code === 1008) return say('رمز غير صحيح أو انتهت الجلسة، أعد تحميل الصفحة'); setTimeout(connect, 2000); };
-      ws.onopen = () => { login(); ws.send(JSON.stringify({type:'auth', role, key, id:devId})); ws.opened = true; if (role === 'control') say('متصل'); };
+      ws.onclose = e => {
+        wsConnected = false;
+        if (e.code === 4001) { if (role === 'live') say('تم استبدال هذه الشاشة بجهاز عرض آخر'); else say('تم استبدال هذه اللوحة بجهاز تحكم آخر'); return; }
+        if (e.code === 1008) { if (role === 'live') $('liveActivateStatus').textContent='رمز الجلسة غير صحيح'; return say('رمز غير صحيح أو انتهت الجلسة'); }
+        reconnectTimer = setTimeout(connect, 1200);
+      };
+      ws.onopen = async () => {
+        wsConnected = true;
+        lastSeenSeq = '';
+        await login();
+        ws.send(JSON.stringify({type:'auth', role, key, id:devId}));
+        ws.opened = true;
+        say(role === 'live' ? 'شاشة العرض متصلة' : 'متصل');
+      };
       ws.onmessage = async e => {
         const m = JSON.parse(e.data);
+        if (m.seq && m.seq !== 'snapshot' && m.seq === lastSeenSeq) return;
+        if (m.seq && m.seq !== 'snapshot') lastSeenSeq = m.seq;
         if (m.type === 'count') { $('peer').textContent = m.n ? 'موبايل البث متصل ✅' : 'موبايل البث مو متصل'; return; }
         if (m.type === 'status') return say('البث: ' + m.v);
         if (role !== 'live') return;
         if (m.type === 'studio' && STUDIOS[m.v]) setStudio(m.v);
         if (m.type === 'cue') rawi.cue(m.v);
-        if (m.type === 'stop') { qi = -1; stop(); }
+        if (m.type === 'stop') { qi = -1; latestMediaSeq='stop'; stopYouTube(); stop('توقف'); send({type:'status',v:'تم الإيقاف'}); }
         if (m.type === 'donate') donate(m.d);
         if (m.type === 'queue') { queue = m.items; showQ(); startQueue(); }
         if (m.type === 'cam') { $('camSize').value = m.size; $('camPos').value = m.pos; }
         if (m.type === 'music') { $('musicOn').checked = m.on; $('musicVol').value = m.v; }
-        if (m.type === 'pause') $('pause').onclick();
+        if (m.type === 'pause') {
+          paused = true;
+          media.pause();
+          if (youtubePlayer && youtubeReady) youtubePlayer.pauseVideo();
+          if (window.speechSynthesis) speechSynthesis.pause();
+          send({type:'status',v:'توقف مؤقت'});
+        }
+        if (m.type === 'resume') {
+          paused = false;
+          if (play && play.kind === 'audio') media.play();
+          if (youtubePlayer && youtubeReady) youtubePlayer.playVideo();
+          if (window.speechSynthesis) speechSynthesis.resume();
+          send({type:'status',v:'استُؤنف التشغيل'});
+        }
         if (m.type === 'auto') setAuto(m.on);
-        if (m.type === 'media') { load(m.url); send({type:'status', v: await playFile() ? 'ديشتغل' : 'ما اشتغل، المس شاشة البث'}); }
+        if (m.type === 'mode') setFrame(m.v);
+        if (m.type === 'youtube') setYouTube(m.videoId, m.seq);
+        if (m.type === 'ttsText') speakRemoteText(m.text);
+        if (m.type === 'media') playRemoteMedia(m.url, m.seq);
       };
     }
-    setInterval(() => send({type:'ping'}), 20000);
+    setInterval(() => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({type:'ping'})); else if (role === 'live' && wsConnected) connect(); }, 20000);
     if (role === 'live') {
       document.body.classList.add('remote');
-      const b = document.createElement('button'); b.textContent = 'اضغط لبدء البث';
-      b.style.cssText = 'position:fixed;inset:0;z-index:99;width:100%;font-size:28px;background:#10151f;color:#d6b36a';
-      b.onclick = () => { audio().resume(); setLive(true); b.remove(); connect(); };
-      document.body.appendChild(b);
+      const activation = $('liveActivate');
+      const activationButton = $('liveActivateButton');
+      activation.hidden = false;
+      if (!key) $('liveActivateStatus').textContent = 'افتح رابط الجلسة المنشور من لوحة التحكم';
+      activationButton.onclick = async () => {
+        if (!key) return;
+        activationButton.disabled = true;
+        try {
+          await audio().resume();
+          media.preload = 'auto';
+          media.playsInline = true;
+          media.load();
+          setLive(true);
+          await fetch('/api/login',{method:'POST',headers:{'x-key':key}});
+          activation.hidden = true;
+          connect();
+        } catch(e) {
+          activationButton.disabled = false;
+          $('liveActivateStatus').textContent = 'تعذر تفعيل الصوت؛ اضغط الزر مرة أخرى';
+        }
+      };
       media.addEventListener('ended', () => send({type:'status', v:'خلص المقطع'}));
     } else {
       const box = document.createElement('div'); box.className = 'pane';
@@ -522,7 +735,7 @@
         $('list').replaceChildren(...(await api('/api/files')).map(f => {
           const d = document.createElement('div'); d.className = 'row';
           const btn = (t, fn) => { const x = document.createElement('button'); x.textContent = t; x.onclick = fn; d.appendChild(x); };
-          btn('▶ للبث', () => send({type:'media', url:f.url}));
+          btn('▶ للبث', () => { pickedRemoteUrl=f.url; send({type:'media', url:f.url}); });
           btn('للتصدير', () => { load(f.url); tab = 't-audio'; fromEl = false; document.querySelector('[data-tab=t-audio]').click(); say('اختاريته، هسه اضغط تسجيل'); });
           btn('حذف', async () => { if (confirm('تحذف المقطع؟')) { await api('/api/files/'+encodeURIComponent(f.id), {method:'DELETE'}); refresh(); } });
           d.append(f.name); return d;
@@ -531,14 +744,16 @@
       ['file','file2'].forEach(id => $(id).addEventListener('change', e => picked = e.target.files[0] || picked, true));
       $('up').onclick = async () => {
         if (!picked) return say('اختار ملف من "مقطع صوتي" أولاً');
-        say('ديرفع…'); try { await api('/api/upload?name='+encodeURIComponent(picked.name), {method:'POST', body:picked}); say('انرفع'); refresh(); } catch(e) { say('ما انرفع: '+e.message); }
+        say('ديرفع…'); try { const f=await api('/api/upload?name='+encodeURIComponent(picked.name), {method:'POST', body:picked}); pickedRemoteUrl=f.url; say('انرفع'); refresh(); } catch(e) { say('ما انرفع: '+e.message); }
       };
       $('rp').onclick = () => send({type:'pause'}); $('rs').onclick = () => send({type:'stop'});
       $('elKey').hidden = $('elVoice').hidden = true;
       $('elGo').onclick = async () => {
         say('ديولّد الصوت…');
         try { const f = await api('/api/tts', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:$('script').value})});
-          load(f.url); fromEl = true; refresh(); say('الصوت جاهز: اضغط ▶ للبث أو تسجيل'); }
+          pickedRemoteUrl = f.url;
+          send({type:'media',url:f.url});
+          fromEl = true; refresh(); say('تم إرسال صوت ElevenLabs لشاشة العرض'); }
         catch(e) { say('ما تولّد الصوت: '+e.message); }
       };
       const orig = rawi.cue.bind(rawi); rawi.cue = c => { lastCue = c; orig(c); };
